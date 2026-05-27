@@ -1,0 +1,271 @@
+
+# ============================================================================
+# PART 1: SERVER STARTUP (1 minute)
+# ============================================================================
+
+## Terminal 1: Start Server
+
+Remove-Item *.pem -Force -ErrorAction SilentlyContinue
+gleam clean
+gleam build
+gleam run -m reddit_api
+
+
+# ============================================================================
+# PART 2: USER REGISTRATION WITH RSA-2048 (3 minutes)
+# ============================================================================
+
+## Terminal 2: Register Users
+
+gleam run -m rest_client -- register kaushik
+
+gleam run -m rest_client -- register abhinav
+
+gleam run -m rest_client -- register kaushik
+
+gleam run -m rest_client -- list-keys
+
+
+# ============================================================================
+# PART 3: AUTHENTICATION & SESSION MANAGEMENT (2 minutes)
+# ============================================================================
+
+## Login Users
+
+gleam run -m rest_client -- login kaushik 0
+# [Save token as KAUSHIK_0_TOKEN]
+
+gleam run -m rest_client -- login abhinav
+# [Save token as ABHINAV_TOKEN]
+
+gleam run -m rest_client -- login kaushik 1
+# [Save token as KAUSHIK_1_TOKEN]
+
+## Verify Session
+
+gleam run -m rest_client -- me <KAUSHIK_0_TOKEN>
+
+## Test Error Handling
+
+gleam run -m rest_client -- me invalid_token_12345
+
+
+# ============================================================================
+# PART 4: SUBREDDIT CREATION & MEMBERSHIP (3 minutes)
+# ============================================================================
+
+## Create Gaming Subreddit
+
+gleam run -m rest_client -- create-subreddit <KAUSHIK_0_TOKEN> gaming
+# [Save subreddit_id as GAMING_SUB]
+
+## Get Subreddit Info
+
+gleam run -m rest_client -- get-subreddit gaming
+
+## Subscribe Users
+
+gleam run -m rest_client -- subscribe <ABHINAV_TOKEN> sub_gaming_0
+
+gleam run -m rest_client -- subscribe <KAUSHIK_1_TOKEN> sub_gaming_0
+
+## Verify Membership
+
+gleam run -m rest_client -- get-subreddit gaming
+
+## Create Tech Subreddit
+
+gleam run -m rest_client -- create-subreddit <KAUSHIK_1_TOKEN> tech
+# [Save subreddit_id as TECH_SUB]
+
+## Test Membership Enforcement (Error)
+
+gleam run -m rest_client -- post <ABHINAV_TOKEN> sub_tech_0 "Should fail - not a member"
+
+
+# ============================================================================
+# PART 5: CREATE SIGNED POSTS - RSA-2048 SIGNATURES (4 minutes)
+# ============================================================================
+
+## Create Signed Posts
+
+gleam run -m rest_client -- post <KAUSHIK_0_TOKEN> sub_gaming_0 "Check out this awesome game!"
+
+gleam run -m rest_client -- post <ABHINAV_TOKEN> sub_gaming_0 "Gaming is so much fun!"
+
+gleam run -m rest_client -- post <KAUSHIK_1_TOKEN> sub_gaming_0 "New update coming soon"
+
+## Create Unsigned Post (for comparison)
+
+gleam run -m rest_client -- post-unsigned <ABHINAV_TOKEN> sub_gaming_0 "Quick unsigned post"
+
+
+# ============================================================================
+# PART 6: PUBLIC KEY RETRIEVAL (1 minute)
+# ============================================================================
+
+## Get Public Keys (with index support for duplicates)
+
+gleam run -m rest_client -- get-key abhinav
+# [Gets abhinav_0 by default]
+
+gleam run -m rest_client -- get-key kaushik 0
+# [Explicitly get kaushik_0]
+
+gleam run -m rest_client -- get-key kaushik 1
+# [Get second kaushik account]
+
+
+# ============================================================================
+# PART 7: FEED & SIGNATURE VERIFICATION ON DOWNLOAD (3 minutes)
+# ============================================================================
+
+## View Feed (with signature verification)
+
+gleam run -m rest_client -- feed <KAUSHIK_0_TOKEN>
+
+gleam run -m rest_client -- feed <ABHINAV_TOKEN>
+
+# [Point out "signature_valid": true in responses]
+
+
+# ============================================================================
+# PART 8: COMMENTS (2 minutes)
+# ============================================================================
+
+## Create Comments
+
+gleam run -m rest_client -- comment <ABHINAV_TOKEN> post_0 "Great post!"
+
+gleam run -m rest_client -- comment <KAUSHIK_1_TOKEN> post_0 "I agree with this!"
+
+gleam run -m rest_client -- comment <KAUSHIK_0_TOKEN> post_0 "Thanks everyone!"
+
+## Test Error Handling
+
+gleam run -m rest_client -- comment <ABHINAV_TOKEN> post_999 "Should fail"
+
+
+# ============================================================================
+# PART 9: VOTING & KARMA (2 minutes)
+# ============================================================================
+
+## Vote on Posts
+
+gleam run -m rest_client -- vote <ABHINAV_TOKEN> post_0 post up
+
+gleam run -m rest_client -- vote <KAUSHIK_1_TOKEN> post_0 post up
+
+gleam run -m rest_client -- vote <KAUSHIK_0_TOKEN> post_1 post down
+
+## Test Error Handling
+
+gleam run -m rest_client -- vote <ABHINAV_TOKEN> post_999 post up
+
+## Check Karma
+
+gleam run -m rest_client -- me <KAUSHIK_0_TOKEN>
+
+
+# ============================================================================
+# PART 10: DIRECT MESSAGES (2 minutes)
+# ============================================================================
+
+## Send Messages
+
+gleam run -m rest_client -- message compose <KAUSHIK_0_TOKEN> user_abhinav_0 "Hey abhinav, great posts!"
+
+gleam run -m rest_client -- message compose <ABHINAV_TOKEN> user_kaushik_1 "Thanks for subscribing!"
+
+gleam run -m rest_client -- message compose <KAUSHIK_1_TOKEN> user_kaushik_0 "Hello from the duplicate account!"
+
+## Check Inboxes
+
+gleam run -m rest_client -- message inbox <ABHINAV_TOKEN>
+
+gleam run -m rest_client -- message inbox <KAUSHIK_0_TOKEN>
+
+## Test Error Handling
+
+gleam run -m rest_client -- message compose <KAUSHIK_0_TOKEN> user_nonexistent_0 "Should fail"
+
+
+# ============================================================================
+# PART 11: SYSTEM STATISTICS (1 minute)
+# ============================================================================
+
+## Get Statistics
+
+gleam run -m rest_client -- stats
+
+gleam run -m rest_client -- online
+
+
+# ============================================================================
+# PART 12: SECURITY - TAMPERED SIGNATURE (2 minutes)
+# ============================================================================
+
+## PowerShell: Test Tampered Signature
+
+$token = "<ABHINAV_TOKEN>"
+$body = @{
+    subreddit_id = "sub_gaming_0"
+    content = "Hacked post with fake signature"
+    signature = "RSA-SIG-INVALID_FAKE_SIGNATURE_12345"
+} | ConvertTo-Json
+
+$headers = @{
+    "Authorization" = "Bearer $token"
+    "Content-Type" = "application/json"
+}
+
+Invoke-WebRequest -Uri "http://localhost:8080/api/submit" -Method POST -Headers $headers -Body $body
+
+# [Should return 400 Bad Request - Invalid signature]
+
+
+# ============================================================================
+# PART 13: LOGOUT & SESSION EXPIRY (1 minute)
+# ============================================================================
+
+## Logout Users
+
+gleam run -m rest_client -- logout <KAUSHIK_0_TOKEN>
+
+## Test Expired Token
+
+gleam run -m rest_client -- me <KAUSHIK_0_TOKEN>
+
+## Logout Remaining Users
+
+gleam run -m rest_client -- logout <ABHINAV_TOKEN>
+
+gleam run -m rest_client -- logout <KAUSHIK_1_TOKEN>
+
+
+# ============================================================================
+# PART 14: AUTOMATED COMPREHENSIVE TEST SUITE (3 minutes)
+# ============================================================================
+
+## Terminal 1: Stop Server
+
+# [Press Ctrl+C]
+
+## Terminal 2: Run Automated Tests
+
+.\run_tests.ps1
+
+# [Narrate as tests run - explain what each test validates]
+# [Point out "ALL TESTS PASSED" at the end]
+
+
+# ============================================================================
+# PART 15: AUTOMATED LOAD/PERFORMANCE TESTS (2 minutes)
+# ============================================================================
+
+## Run Load Tests
+
+.\load_tests.ps1
+
+# [Narrate as tests run - explain 100, 250, 500, 1000 users]
+# [Point out success rates and throughput metrics]
